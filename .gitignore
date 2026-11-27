@@ -1,20 +1,33 @@
+# --- Python / tooling ---
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-.env
 .pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
-data/raw/
-data/processed/
-data/sample_synthetic/
-models/*.onnx
-models/*.pt
-models/*.joblib
+
+# --- Rahasia: jangan pernah di-commit ---
+.env
+.env.*
+!.env.example
+
+# --- Dataset (semua isi data/ kecuali .gitkeep) ---
+data/*
+!data/.gitkeep
+
+# --- Bobot model & artefak besar (di mana pun) ---
+*.pt
+*.pth
+*.onnx
+*.joblib
+models/*
+!models/.gitkeep
+
+# --- Output run ---
 outputs/
-reports/sample_check/
+reports/
 runs/
 mlruns/
 *.log
-yolov8n.pt
 *.zip
