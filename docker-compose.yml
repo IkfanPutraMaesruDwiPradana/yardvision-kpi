@@ -1,0 +1,24 @@
+services:
+  dashboard:
+    build: .
+    image: yardvision-kpi:latest
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./models:/app/models
+      - ./outputs:/app/outputs
+      - ./data:/app/data
+      - ./configs:/app/configs:ro
+    restart: unless-stopped
+
+  sample-check:
+    image: yardvision-kpi:latest
+    profiles: ["tools"]
+    command: ["python", "-m", "src.pipeline", "--sample-check"]
+    volumes:
+      - ./models:/app/models
+      - ./outputs:/app/outputs
+      - ./reports:/app/reports

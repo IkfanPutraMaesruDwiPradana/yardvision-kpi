@@ -1,0 +1,13 @@
+.venv
+venv
+.env
+.git
+__pycache__
+.pytest_cache
+data/raw
+data/sample_synthetic
+runs
+mlruns
+outputs
+*.zip
+*.pt

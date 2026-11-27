@@ -1,0 +1,164 @@
+# =====================================================================
+# YardVision KPI - konfigurasi terpusat
+# Semua path relatif terhadap root repo. Nilai bertanda [ASUMSI] adalah
+# parameter bisnis yang HARUS disesuaikan dengan tarif/SOP depo Anda;
+# nilai bawaan BUKAN data riil.
+# =====================================================================
+project:
+  name: yardvision-kpi
+  seed: 42
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  sample_dir: data/sample_synthetic          # data SINTETIS untuk --sample-check
+  models_dir: models
+  outputs_dir: outputs
+  reports_dir: reports
+  onnx_model: models/yardvision_yolov8n.onnx  # hasil export dari Colab / train.py
+  detection_logs: outputs/detection_logs.parquet
+
+# ---------------------------------------------------------------------
+# Sumber data open-source
+# ---------------------------------------------------------------------
+datasets:
+  vision:
+    provider: roboflow
+    # Terverifikasi ada di Roboflow Universe (lisensi CC BY 4.0, 5 kelas):
+    # https://universe.roboflow.com/project-gvpak/container-damage-detection-6-balanced-classes
+    workspace: project-gvpak
+    project: container-damage-detection-6-balanced-classes
+    # [PERLU KONFIRMASI] nomor versi tidak tampil di halaman publik.
+    # null = downloader otomatis memakai versi terbaru yang dilaporkan API.
+    version: null
+    format: yolov8
+    target_dir: data/raw/container_damage
+  timeseries:
+    provider: kaggle
+    # Slug terverifikasi ada (judul: "Global Daily Port Activity and Trade Estimates"):
+    # https://www.kaggle.com/datasets/arunvithyasegar/daily-port-activity-data-and-trade-estimates
+    # [PERLU KONFIRMASI] nama file & kolom belum bisa diverifikasi dari luar Kaggle.
+    # Jalankan `python -m src.data.download_opensource --timeseries --inspect`
+    # lalu isi file_glob / date_col / target_col / filter di bawah.
+    handle: arunvithyasegar/daily-port-activity-data-and-trade-estimates
+    target_dir: data/raw/port_activity
+    file_glob: "*.csv"
+    date_col: null
+    target_col: null
+    filter: {}          # contoh: {portname: "Tanjung Priok"} (kolom/nilai harus dikonfirmasi)
+    agg: sum
+
+# ---------------------------------------------------------------------
+# Computer Vision (YOLOv8)
+# ---------------------------------------------------------------------
+vision:
+  # Urutan kelas sesuai dataset Roboflow di atas.
+  class_names:
+    - "DAMAGE - DEFRAME"
+    - "DAMAGE - HOLE"
+    - "DAMAGE - MAJOR DENT"
+    - "DAMAGE - MINOR DENT"
+    - "DAMAGE - RUST"
+  train:
+    base_weights: yolov8n.pt
+    epochs: 60
+    imgsz: 640
+    batch: 16
+    patience: 15
+    device: "0"           # Colab T4; pakai "cpu" untuk lokal
+    workers: 2
+    project_dir: runs/train
+    run_name: yardvision_yolov8n
+  sample_train:            # dipakai hanya oleh --sample-check (data sintetis)
+    epochs: 1
+    imgsz: 160
+    batch: 8
+    device: cpu
+    workers: 0
+  export:
+    imgsz: 640
+    opset: 12
+    simplify: true
+    dynamic: false
+  infer:
+    conf_threshold: 0.25
+    iou_threshold: 0.45
+    imgsz: 640
+    video_frame_stride: 5   # proses 1 dari N frame agar ringan di CPU
+    max_video_frames: 600
+
+# ---------------------------------------------------------------------
+# Audit dataset
+# ---------------------------------------------------------------------
+audit:
+  image_exts: [".jpg", ".jpeg", ".png", ".bmp", ".webp"]
+  min_box_area: 0.0001        # area bbox ternormalisasi minimum
+  imbalance_warn_ratio: 5.0   # rasio kelas terbanyak / tersedikit
+
+# ---------------------------------------------------------------------
+# KPI Engine  [ASUMSI] - sesuaikan dengan tarif bengkel/depo Anda
+# ---------------------------------------------------------------------
+kpi:
+  severity_weights:
+    high: 3.0
+    medium: 2.0
+    low: 1.0
+  class_severity:            # kelas -> level severity
+    "DAMAGE - DEFRAME": high
+    "DAMAGE - HOLE": high
+    "DAMAGE - MAJOR DENT": medium
+    "DAMAGE - MINOR DENT": medium
+    "DAMAGE - RUST": low
+    hole: high
+    crack: high
+    dent: medium
+    rust: low
+    scratch: low
+  default_severity: medium
+  repair_cost_usd:           # [ASUMSI] biaya per temuan kerusakan
+    high: 450.0
+    medium: 180.0
+    low: 60.0
+  repair_hours:              # [ASUMSI] jam kerja per temuan kerusakan
+    high: 6.0
+    medium: 2.5
+    low: 1.0
+  inspection_overhead_hours: 0.5   # per unit rusak (setup, re-inspeksi)
+  parallel_crews: 2                # tim perbaikan paralel -> downtime
+  min_confidence: 0.25
+
+# ---------------------------------------------------------------------
+# Forecasting
+# ---------------------------------------------------------------------
+forecasting:
+  target: maintenance_hours     # kolom target pada series harian
+  horizon: 14
+  lags: [1, 2, 3, 7, 14]
+  rolling_windows: [7, 14]
+  seasonal_period: 7
+  moving_average_window: 7
+  n_folds: 4
+  min_train_days: 60
+  ci_level: 0.80
+  lightgbm:
+    n_estimators: 400
+    learning_rate: 0.03
+    num_leaves: 15
+    min_child_samples: 10
+    subsample: 0.9
+    subsample_freq: 1
+    colsample_bytree: 0.9
+    reg_lambda: 1.0
+    verbose: -1
+  synthetic_days: 365           # panjang series SINTETIS untuk --sample-check
+
+tracking:
+  mlflow:
+    enabled: false
+    tracking_uri: mlruns
+    experiment: yardvision-kpi
+
+logging:
+  level: INFO
+  json: false
+  file: outputs/yardvision.log

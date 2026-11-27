@@ -1,0 +1,35 @@
+# YardVision KPI - Python 3.10 / 3.11 (Windows CPU, Linux, Colab)
+# Teruji resolve + jalan di Linux Python 3.11 (lihat README > Status Verifikasi).
+
+# --- Computer Vision & export ---
+ultralytics==8.3.40
+torch==2.5.1            # Windows/macOS: wheel CPU dari PyPI. Linux: PyPI memberi build CUDA (lebih besar)
+torchvision==0.20.1
+onnx==1.17.0
+onnxslim==0.1.43
+onnxruntime==1.20.1
+# ultralytics butuh opencv-python, roboflow butuh opencv-python-headless:
+# versi disamakan agar file cv2 identik dan tidak bentrok.
+opencv-python==4.10.0.84
+opencv-python-headless==4.10.0.84
+pillow==11.3.0
+
+# --- Data & forecasting ---
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==18.1.0
+scikit-learn==1.5.2
+lightgbm==4.5.0
+joblib==1.4.2
+
+# --- Config, data download, tracking ---
+pyyaml==6.0.2
+python-dotenv==1.0.1
+roboflow==1.1.50
+kagglehub==0.3.4
+mlflow==2.18.0          # opsional; aktifkan di configs/config.yaml -> tracking.mlflow.enabled
+
+# --- App & testing ---
+streamlit==1.40.2
+plotly==5.24.1
+pytest==8.3.4
