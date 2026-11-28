@@ -9,6 +9,8 @@ written to ``data_resolved.yaml`` next to the original file.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import random
 import shutil
@@ -81,6 +83,31 @@ def _carve_val_from_train(train_dir: Path, base: Path, fraction: float, seed: in
     return val_img.resolve()
 
 
+def _hashes(folder: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for p in folder.iterdir():
+        if p.suffix.lower() in IMAGE_EXTS:
+            out[hashlib.md5(p.read_bytes()).hexdigest()] = p.name
+    return out
+
+
+def split_overlap_report(splits: dict[str, Path | None]) -> dict[str, Any]:
+    """Count images per split and exact-duplicate images shared between splits (leakage check)."""
+    hashes = {k: _hashes(v) for k, v in splits.items() if v is not None}
+    report: dict[str, Any] = {"dirs": {k: str(v) for k, v in splits.items() if v is not None},
+                              "n_images": {k: len(h) for k, h in hashes.items()}, "exact_duplicates": {}}
+    keys = list(hashes)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if splits[a] == splits[b]:
+                continue
+            shared = set(hashes[a]) & set(hashes[b])
+            report["exact_duplicates"][f"{a}-{b}"] = len(shared)
+            if shared:
+                logger.warning("LEAKAGE: %d identical images in both %s and %s", len(shared), a, b)
+    return report
+
+
 def prepare_data_yaml(data_yaml: Path, val_fraction: float = 0.15, seed: int = 42) -> Path:
     """Return the path of a ``data_resolved.yaml`` with absolute, existing split dirs."""
     data_yaml = Path(data_yaml).resolve()
@@ -114,6 +141,9 @@ def prepare_data_yaml(data_yaml: Path, val_fraction: float = 0.15, seed: int = 4
     resolved = {"path": str(base), "train": str(train), "val": str(val), "nc": len(names), "names": list(names)}
     if test is not None:
         resolved["test"] = str(test)
+    report = split_overlap_report({"train": train, "val": val, "test": test})
+    report["val_source"] = "valid" if val.parent.name in SPLIT_ALIASES["val"] else val.parent.name
+    data_yaml.with_name("split_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     out = data_yaml.with_name("data_resolved.yaml")
     out.write_text(yaml.safe_dump(resolved, sort_keys=False, allow_unicode=True), encoding="utf-8")
     logger.info("Resolved dataset: train=%s | val=%s | test=%s -> %s", train, val, test, out)

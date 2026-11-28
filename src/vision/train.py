@@ -106,19 +106,30 @@ def train_yolo(cfg: dict[str, Any], data_yaml: Path, params: dict[str, Any]) -> 
     return best
 
 
-def validate_yolo(weights: Path, data_yaml: Path, imgsz: int, device: str) -> dict[str, float]:
-    """Run ``model.val`` and return headline detection metrics."""
+def validate_yolo(weights: Path, data_yaml: Path, imgsz: int, device: str) -> dict[str, Any]:
+    """Run ``model.val`` and return headline + per-class detection metrics."""
     from ultralytics import YOLO
 
     try:
         metrics = YOLO(str(weights)).val(data=str(data_yaml), imgsz=imgsz, device=device, verbose=False, plots=False)
         box = metrics.box
-        return {
+        out: dict[str, Any] = {
             "mAP50": float(box.map50),
             "mAP50_95": float(box.map),
             "precision": float(box.mp),
             "recall": float(box.mr),
         }
+        names = metrics.names
+        per_class: dict[str, dict[str, float]] = {}
+        for i, cls_idx in enumerate(getattr(box, "ap_class_index", [])):
+            per_class[str(names[int(cls_idx)])] = {
+                "AP50": round(float(box.ap50[i]), 4),
+                "AP50_95": round(float(box.ap[i]), 4),
+                "precision": round(float(box.p[i]), 4),
+                "recall": round(float(box.r[i]), 4),
+            }
+        out["per_class"] = per_class
+        return out
     except Exception as exc:
         logger.error("Validation failed: %s", exc)
         return {}
@@ -167,11 +178,15 @@ def run(cfg: dict[str, Any], data_yaml: Path, params: dict[str, Any], onnx_out: 
     out = metrics_out or resolve_path(cfg["paths"]["reports_dir"]) / "train_metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    split_report = Path(data_yaml).with_name("split_report.json")
+    if split_report.is_file():
+        summary["split_report"] = json.loads(split_report.read_text(encoding="utf-8"))
+        out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     if mlflow is not None:
         with mlflow.start_run(run_name="yolov8_train"):
             mlflow.log_params({k: v for k, v in params.items() if v is not None})
             if metrics:
-                mlflow.log_metrics(metrics)
+                mlflow.log_metrics({k: v for k, v in metrics.items() if isinstance(v, float)})
             mlflow.log_artifact(str(onnx_path))
     logger.info("Training summary: %s", summary)
     return summary

@@ -303,3 +303,16 @@ def test_prepare_data_yaml_handles_roboflow_layouts(tmp_path: Path, splits: tupl
         assert n_train + n_val == 20 and n_val == 3  # 15% moved, no overlap
         assert prepare_data_yaml(data_yaml) == out  # idempotent: re-uses valid_auto
         assert len(list(Path(meta["train"]).glob("*.jpg"))) == n_train
+
+
+def test_split_overlap_report_flags_duplicates(tmp_path: Path) -> None:
+    from src.data.prepare_dataset import prepare_data_yaml
+
+    data_yaml = _roboflow_layout(tmp_path, ("train", "valid"))
+    ds = data_yaml.parent
+    first = sorted((ds / "train" / "images").glob("*.jpg"))[0]
+    shutil.copy(first, ds / "valid" / "images" / "leak.jpg")
+    prepare_data_yaml(data_yaml)
+    report = json.loads((ds / "split_report.json").read_text())
+    assert report["exact_duplicates"]["train-val"] == 1
+    assert report["n_images"]["train"] == 20 and report["val_source"] == "valid"

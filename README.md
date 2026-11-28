@@ -2,7 +2,7 @@
 
 **Container Damage Inspection & Maintenance Workload Forecasting** untuk depo/yard kontainer, dibangun end-to-end: dataset open-source → audit kualitas data → YOLOv8n transfer learning → ONNX → inferensi gambar/video di CPU → KPI logistik → forecasting 14 hari → dashboard Streamlit → Docker.
 
-> **Status hasil:** repo ini **belum** berisi model yang dilatih pada data riil. Semua angka di bagian [Metrics](#-metrics) berasal dari `--sample-check` pada **data sintetis** dan hanya membuktikan pipeline berjalan. Training riil dilakukan di Google Colab (lihat notebook).
+> **Status hasil (2026-11-28):** YOLOv8n sudah dilatih pada dataset Roboflow riil di Colab T4 (mAP50 **0.516** pada split validasi). File model (`.onnx`) tidak di-commit; jalankan notebook Colab untuk membuatnya. Angka forecasting & KPI di bawah diberi label sumbernya (riil vs sintetis).
 
 ---
 
@@ -123,38 +123,53 @@ Semua tarif di `config.yaml` bertanda **[ASUMSI]** — ganti dengan tarif bengke
 
 ## 📊 Metrics
 
-> ⚠️ **SEMUA ANGKA DI BAWAH = DATA SINTETIS (`python -m src.pipeline --sample-check`).** Ini bukan performa model atau KPI riil. Dihasilkan di Linux, CPU 4 core, Python 3.10 & 3.11 (hasil identik, seed 42). Tabel riil diisi setelah training Colab dan data inspeksi nyata tersedia.
+### A. Deteksi kerusakan — YOLOv8n, dataset Roboflow riil (Colab T4)
 
-**Forecasting — series beban kerja sintetis 365 hari, walk-forward 4 × 14 hari**
+Run 2026-11-28: ultralytics 8.4.220, torch 2.14.1+cu130, 60 epoch (early-stopping patience 15), imgsz 640, export ONNX opset 12. Angka dari `reports/train_metrics.json` (split validasi).
 
-| Model | MAE | RMSE | MAPE (%) |
+| mAP50 | mAP50-95 | Precision | Recall |
+|---|---|---|---|
+| 0.516 | 0.265 | 0.709 | 0.537 |
+
+Cara membaca (jujur):
+- **Precision 0.71 vs recall 0.54**: model cenderung *melewatkan* kerusakan (± 46% instance tidak terdeteksi pada conf 0.25), bukan salah alarm. Akibatnya KPI biaya/downtime cenderung **under-estimate**.
+- mAP50 0.52 layak untuk baseline YOLOv8n pada dataset komunitas kecil, tetapi **belum cukup** untuk keputusan perbaikan otomatis tanpa verifikasi manusia.
+- Split validasi dipakai untuk memilih `best.pt`; belum ada test set independen, jadi angka ini sedikit optimistis. AP per kelas dan cek duplikat train/val dicatat otomatis di `reports/train_metrics.json` mulai run berikutnya (`per_class`, `split_report`).
+
+### B. KPI — 30 gambar validasi riil, model di atas (tarif = **asumsi** config)
+
+| Unit | Rusak | Deteksi | damage_rate_pct | severity_index | estimated_repair_cost_usd | estimated_downtime_hours |
+|---|---|---|---|---|---|---|
+| 30 | 25 | 43 | 83.33 | 2.867 | 10,290 | 77.0 |
+
+Deteksi per kelas: RUST 17, DEFRAME 16, MAJOR DENT 6, MINOR DENT 3, HOLE 1. Damage rate 83% mencerminkan **komposisi dataset** (mayoritas foto memang kontainer rusak), bukan tingkat kerusakan riil di yard.
+
+### C. Forecasting — Kaggle port calls Tanjung Priok (port514), riil
+
+Dihasilkan lokal dengan `.\run_pipeline.ps1 -Task forecast -ForecastSource kaggle`; lihat `outputs/forecast/model_comparison.csv` (belum dicantumkan di sini sampai angkanya dilaporkan).
+
+### D. Sample check — DATA SINTETIS (hanya bukti pipeline jalan)
+
+> ⚠️ Bukan performa riil. `python -m src.pipeline --sample-check`, Linux CPU, Python 3.10 & 3.11, seed 42.
+
+| Model (series sintetis 365 hari, walk-forward 4 × 14 hari) | MAE | RMSE | MAPE (%) |
 |---|---|---|---|
 | LightGBM | 3.162 | 3.774 | 7.64 |
 | SeasonalNaive (7) | 3.547 | 4.305 | 8.30 |
 | MovingAverage (7) | 9.232 | 10.420 | 25.19 |
 
-**KPI engine — 12 gambar validasi sintetis (ground-truth label, tarif asumsi config)**
-
-| damage_rate_pct | severity_index | estimated_repair_cost_usd | estimated_downtime_hours |
-|---|---|---|---|
-| 83.33 | 2.0 | 2700.0 | 21.25 |
-
-**YOLOv8n — 1 epoch, imgsz 160, 40 gambar sintetis (uji jalur kode saja):** mAP50 = 0.0, jadi deteksi = 0. Ini wajar untuk 1 epoch dan **tidak** mencerminkan performa pada dataset Roboflow.
-
-**Detection (dataset riil):** _belum ada — isi dari `reports/train_metrics.json` setelah training Colab._
-
 ## 8. Status Verifikasi
 
 | Item | Status |
 |---|---|
-| `pytest` (17 test) | ✅ lulus di Python 3.10 & 3.11 (Linux) |
+| `pytest` (21 test) | ✅ lulus di Python 3.10 & 3.11 (Linux) |
 | `--sample-check` end-to-end (audit → train → ONNX → infer → KPI → forecast) | ✅ lulus, ±10 detik di CPU |
 | Decoder ONNX vs Ultralytics (`yolov8n.pt` COCO, `bus.jpg`) | ✅ kelas & box sama, confidence sedikit berbeda karena letterbox persegi |
 | Dashboard Streamlit (upload gambar + video, tab forecast) | ✅ dijalankan headless, tanpa exception |
 | Install `requirements.txt` bersih | ✅ Python 3.10 & 3.11 (Linux). Windows belum diuji langsung, semua paket punya wheel Windows |
-| Download Roboflow / Kaggle | ⏳ belum diuji (butuh kredensial Anda) |
+| Download Roboflow / Kaggle | ✅ berhasil (Colab & Windows) |
 | `docker build` | ⏳ belum terverifikasi (jaringan sandbox memblokir mirror apt Debian) |
-| Training YOLOv8 pada dataset riil | ⏳ jalankan notebook Colab |
+| Training YOLOv8 pada dataset riil | ✅ Colab T4, mAP50 0.516 (2026-11-28) |
 
 ## 9. Keterbatasan & Catatan Metodologi
 - "Unit" = satu foto atau satu frame video tersampel. Untuk video, satu kontainer bisa muncul di banyak frame; tambahkan tracking/ID kontainer (mis. OCR nomor kontainer) bila perlu damage rate per kontainer.
