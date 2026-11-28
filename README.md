@@ -168,7 +168,7 @@ Dihasilkan lokal dengan `.\run_pipeline.ps1 -Task forecast -ForecastSource kaggl
 | Dashboard Streamlit (upload gambar + video, tab forecast) | ✅ dijalankan headless, tanpa exception |
 | Install `requirements.txt` bersih | ✅ Python 3.10 & 3.11 (Linux). Windows belum diuji langsung, semua paket punya wheel Windows |
 | Download Roboflow / Kaggle | ✅ berhasil (Colab & Windows) |
-| `docker build` + jalankan dashboard di container | ✅ image ringan (`requirements-app.txt`, tanpa torch, ±1,4 GB), upload gambar+video diuji tanpa error (Linux) |
+| `docker build` + jalankan dashboard di container | ✅ image ringan (`requirements-app.txt`, tanpa torch, ±1,4 GB), upload gambar+video diuji tanpa error (Linux); jalan di Docker Desktop Windows dengan `yardvision_yolov8n.onnx` (2026-11-28) |
 | Training YOLOv8 pada dataset riil | ✅ Colab T4, mAP50 0.516 (2026-11-28) |
 
 ## 9. Keterbatasan & Catatan Metodologi
