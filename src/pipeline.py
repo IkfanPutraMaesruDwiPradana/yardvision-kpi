@@ -195,12 +195,12 @@ def run_stages(cfg: dict[str, Any], stages: list[str], source: Path | None, fore
         engine.daily(logs).to_csv(out_root / "daily_workload.csv", index=False)
     if "forecast" in stages:
         if forecast_source == "kaggle":
-            from src.data.timeseries import load_kaggle_daily_series
+            from src.data.timeseries import kaggle_forecast_config, load_kaggle_daily_series
 
-            series = load_kaggle_daily_series(cfg)
+            fcfg = kaggle_forecast_config(cfg)
+            run_forecasting(load_kaggle_daily_series(fcfg), fcfg, tag="")
         else:
-            series = pd.read_csv(out_root / "daily_workload.csv")
-        run_forecasting(series, cfg, tag="")
+            run_forecasting(pd.read_csv(out_root / "daily_workload.csv"), cfg, tag="")
     return 0
 
 

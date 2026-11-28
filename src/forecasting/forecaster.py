@@ -246,8 +246,9 @@ def main(argv: list[str] | None = None) -> int:
     setup_from_config(cfg)
     try:
         if args.source == "kaggle":
-            from src.data.timeseries import load_kaggle_daily_series
+            from src.data.timeseries import kaggle_forecast_config, load_kaggle_daily_series
 
+            cfg = kaggle_forecast_config(cfg)
             series = load_kaggle_daily_series(cfg)
         else:
             if not args.series:

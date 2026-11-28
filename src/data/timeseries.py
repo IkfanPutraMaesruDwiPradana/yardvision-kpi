@@ -71,14 +71,31 @@ def load_kaggle_daily_series(cfg: dict[str, Any], target_name: str | None = None
     files = sorted(Path(folder).rglob(tcfg.get("file_glob", "*.csv")))
     if not files:
         raise SeriesError(f"No files matching {tcfg.get('file_glob')} in {folder}")
-    frames = [pd.read_csv(f, low_memory=False) for f in files]
-    df = pd.concat(frames, ignore_index=True)
-    for col, val in (tcfg.get("filter") or {}).items():
-        if col not in df.columns:
-            raise SeriesError(f"Filter column '{col}' not found. Available: {list(df.columns)}")
-        df = df[df[col] == val]
+    filters = dict(tcfg.get("filter") or {})
+    usecols = list(dict.fromkeys([date_col, target_col, *filters]))
+    frames = []
+    for f in files:
+        header = pd.read_csv(f, nrows=0).columns
+        missing = [c for c in usecols if c not in header]
+        if missing:
+            raise SeriesError(f"Columns {missing} not in {f.name}. Available: {list(header)}")
+        # Read only the needed columns in chunks so multi-million-row files stay light on RAM.
+        for chunk in pd.read_csv(f, usecols=usecols, chunksize=500_000, low_memory=False):
+            for col, val in filters.items():
+                chunk = chunk[chunk[col].astype(str) == str(val)]
+            frames.append(chunk)
+    df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=usecols)
+    logger.info("Loaded %d rows from %d file(s) after filter %s", len(df), len(files), filters)
     if df.empty:
         raise SeriesError("Series is empty after applying filters")
     daily = to_daily(df, date_col, target_col, tcfg.get("agg", "sum"))
-    name = target_name or cfg["forecasting"]["target"]
+    name = target_name or target_col
     return daily.rename(columns={target_col: name})
+
+
+def kaggle_forecast_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Copy of ``cfg`` whose forecasting target is the Kaggle ``target_col`` (keeps labels honest)."""
+    target_col = cfg["datasets"]["timeseries"].get("target_col")
+    if not target_col:
+        raise SeriesError("datasets.timeseries.target_col is not set in config.yaml")
+    return {**cfg, "forecasting": {**cfg["forecasting"], "target": target_col}}

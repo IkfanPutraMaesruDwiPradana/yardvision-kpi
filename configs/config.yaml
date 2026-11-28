@@ -37,15 +37,16 @@ datasets:
     provider: kaggle
     # Slug terverifikasi ada (judul: "Global Daily Port Activity and Trade Estimates"):
     # https://www.kaggle.com/datasets/arunvithyasegar/daily-port-activity-data-and-trade-estimates
-    # [PERLU KONFIRMASI] nama file & kolom belum bisa diverifikasi dari luar Kaggle.
-    # Jalankan `python -m src.data.download_opensource --timeseries --inspect`
-    # lalu isi file_glob / date_col / target_col / filter di bawah.
+    # File & kolom dikonfirmasi dari output --inspect user (2026-11-28):
+    # 1 file CSV, 3.486.153 baris, 2019-01-01 s.d. 2024-10-27, 1 baris per pelabuhan per hari.
+    # Target = jumlah kunjungan kapal kontainer per hari di Tanjung Priok (port514),
+    # proksi volume kedatangan kontainer (BUKAN jam perawatan).
     handle: arunvithyasegar/daily-port-activity-data-and-trade-estimates
     target_dir: data/raw/port_activity
-    file_glob: "*.csv"
-    date_col: null
-    target_col: null
-    filter: {}          # contoh: {portname: "Tanjung Priok"} (kolom/nilai harus dikonfirmasi)
+    file_glob: "Daily_Port_Activity_Data_and_Trade_Estimates.csv"
+    date_col: date
+    target_col: portcalls_container
+    filter: {portid: port514}   # Tanjung Priok
     agg: sum
 
 # ---------------------------------------------------------------------

@@ -237,3 +237,33 @@ def test_onnx_decoder_on_handmade_model(tmp_path: Path) -> None:
     logs = run_inference(cfg, media, tmp_path / "annot", path, tmp_path / "logs.parquet")
     assert (tmp_path / "logs.parquet").is_file() and (tmp_path / "annot" / "unit1_annotated.jpg").is_file()
     assert KPIEngine(cfg["kpi"]).compute(logs).damage_rate_pct == 100.0
+
+
+# ----------------------------------------------------------------- Kaggle-shaped loader (synthetic CSV)
+def test_kaggle_loader_and_forecast_stage(cfg: dict[str, Any], tmp_path: Path) -> None:
+    """Mimics the PortWatch CSV layout (one row per port per day) with SYNTHETIC values."""
+    from src.data.timeseries import kaggle_forecast_config, load_kaggle_daily_series
+    from src.pipeline import run_stages
+
+    days = pd.date_range("2023-01-01", periods=150, freq="D")
+    rng = np.random.default_rng(0)
+    rows = []
+    for pid, name, level in (("port514", "Tanjung Priok", 12), ("port0", "Abbot Point", 0)):
+        for d in days:
+            rows.append({"date": d.strftime("%Y/%m/%d 00:00:00+00"), "portid": pid, "portname": name,
+                         "portcalls_container": int(level + 3 * (d.dayofweek < 5) + rng.integers(0, 3)),
+                         "ObjectId": len(rows)})
+    folder = tmp_path / "port_activity"
+    folder.mkdir()
+    pd.DataFrame(rows).to_csv(folder / "Daily_Port_Activity_Data_and_Trade_Estimates.csv", index=False)
+    cfg["datasets"]["timeseries"]["target_dir"] = str(folder)
+
+    fcfg = kaggle_forecast_config(cfg)
+    assert fcfg["forecasting"]["target"] == "portcalls_container"
+    series = load_kaggle_daily_series(fcfg)
+    assert len(series) == 150 and list(series.columns) == ["date", "portcalls_container"]
+    assert series["portcalls_container"].min() >= 12  # Abbot Point rows filtered out
+
+    assert run_stages(cfg, ["forecast"], None, "kaggle", None) == 0
+    summary = json.loads((tmp_path / "outputs" / "forecast" / "forecast_summary.json").read_text())
+    assert summary["target"] == "portcalls_container" and summary["horizon"] == 14

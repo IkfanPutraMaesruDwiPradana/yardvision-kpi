@@ -67,16 +67,9 @@ yardvision-kpi/
 
 ### 4.2 Time series — Kaggle (opsional)
 - Dataset: [`arunvithyasegar/daily-port-activity-data-and-trade-estimates`](https://www.kaggle.com/datasets/arunvithyasegar/daily-port-activity-data-and-trade-estimates) ("Global Daily Port Activity and Trade Estimates").
-- **Perlu konfirmasi Anda:** nama file, kolom, rentang tanggal, dan lisensi belum bisa diverifikasi dari luar Kaggle. Jalankan:
-  ```bash
-  python -m src.data.download_opensource --timeseries --inspect
-  ```
-  lalu isi `datasets.timeseries.date_col`, `target_col`, dan `filter` di config. Series ini adalah **proksi volume pelabuhan**, bukan beban kerja bengkel; beban kerja riil berasal dari `daily_workload.csv` hasil KPI engine setelah sistem dipakai harian.
-
-### 4.3 Kredensial
-```powershell
-copy .env.example .env   # lalu isi ROBOFLOW_API_KEY, KAGGLE_USERNAME, KAGGLE_KEY
-```
+- Struktur (dicek dari output `--inspect`, 2026-11-28): 1 file `Daily_Port_Activity_Data_and_Trade_Estimates.csv`, 3.486.153 baris, 2019-01-01 s.d. 2024-10-27, satu baris per pelabuhan per hari (`date`, `portid`, `portname`, `portcalls_*`, `import_*`, `export_*`).
+- Konfigurasi default: target `portcalls_container` (kunjungan kapal kontainer per hari), filter `portid: port514` (Tanjung Priok). Loader hanya membaca kolom yang diperlukan per chunk (uji 3,5 juta baris: ±6 detik, ±355 MB RAM).
+- Series ini adalah **proksi volume kedatangan kontainer**, bukan jam perawatan; beban kerja bengkel riil berasal dari `daily_workload.csv` hasil KPI engine setelah sistem dipakai harian.
 
 ## 5. Quickstart
 
@@ -154,7 +147,7 @@ Semua tarif di `config.yaml` bertanda **[ASUMSI]** — ganti dengan tarif bengke
 
 | Item | Status |
 |---|---|
-| `pytest` (16 test) | ✅ lulus di Python 3.10 & 3.11 (Linux) |
+| `pytest` (17 test) | ✅ lulus di Python 3.10 & 3.11 (Linux) |
 | `--sample-check` end-to-end (audit → train → ONNX → infer → KPI → forecast) | ✅ lulus, ±10 detik di CPU |
 | Decoder ONNX vs Ultralytics (`yolov8n.pt` COCO, `bus.jpg`) | ✅ kelas & box sama, confidence sedikit berbeda karena letterbox persegi |
 | Dashboard Streamlit (upload gambar + video, tab forecast) | ✅ dijalankan headless, tanpa exception |
