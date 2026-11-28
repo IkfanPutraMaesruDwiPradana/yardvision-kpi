@@ -104,16 +104,17 @@ docker compose up dashboard                         # http://localhost:8501
 docker compose --profile tools run --rm sample-check   # image lengkap (torch), opsional
 ```
 
-### Deploy publik — Hugging Face Spaces (otomatis dari GitHub)
-Workflow `.github/workflows/deploy-hf-space.yml` menyinkronkan repo ini ke Space Docker
-`https://huggingface.co/spaces/<user-hf>/yardvision-kpi` setiap ada push ke `main` (Space dibuat otomatis).
-Image Space = `Dockerfile` yang sama (tanpa torch), berisi `models/yardvision_yolov8n.onnx` dan
-`outputs/forecast/` (forecast riil Tanjung Priok) yang ikut di-commit.
+### Deploy publik — Streamlit Community Cloud (gratis, langsung dari GitHub)
+Model riil `models/yardvision_yolov8n.onnx` dan forecast `outputs/forecast/` ikut di-commit, jadi app
+bisa jalan tanpa file lokal. Dependensi ringan dibaca dari `app/requirements.txt` (tanpa torch).
 
-1. Token: huggingface.co → Settings → Access Tokens → Create new token → tipe **Write**.
-2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret: `HF_TOKEN`.
-3. Push model + forecast sekali (dari mesin yang punya file-nya):
-   `git add models/yardvision_yolov8n.onnx outputs/forecast && git commit -m "Add model and forecast" && git push`.
+1. https://share.streamlit.io → **Continue with GitHub**.
+2. **Create app** → *Deploy a public app from GitHub* → repo `IkfanPutraMaesruDwiPradana/yardvision-kpi`,
+   branch `main`, main file `app/dashboard.py`.
+3. **Advanced settings** → Python **3.11** → **Deploy**. Push berikutnya ke `main` otomatis ter-update.
+
+Alternatif: workflow manual `.github/workflows/deploy-hf-space.yml` menyinkronkan repo ke Hugging Face
+Docker Space (butuh secret `HF_TOKEN`; Docker Space di CPU gratis kini butuh akun HF PRO).
 
 ## 6. Definisi KPI (`src/kpi/engine.py`)
 

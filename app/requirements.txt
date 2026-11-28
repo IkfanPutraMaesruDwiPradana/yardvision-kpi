@@ -1,0 +1,12 @@
+# Dependensi runtime dashboard saja (Docker / Hugging Face Spaces / Streamlit Cloud).
+# Tanpa torch/ultralytics/mlflow: inferensi memakai ONNX Runtime di CPU.
+# Versi sama dengan requirements.txt.
+onnxruntime==1.20.1
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==18.1.0
+pyyaml==6.0.2
+python-dotenv==1.0.1
+streamlit==1.40.2
+plotly==5.24.1

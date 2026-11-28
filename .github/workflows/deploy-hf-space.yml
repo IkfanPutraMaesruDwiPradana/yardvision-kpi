@@ -1,11 +1,10 @@
 name: Deploy dashboard ke Hugging Face Spaces
 
-# Setiap push ke main men-sinkronkan repo ini ke Space Docker
+# Manual (Actions > Run workflow). Docker Space di free cpu-basic kini butuh akun HF PRO.
+# Men-sinkronkan repo ini ke Space Docker
 # https://huggingface.co/spaces/<user-hf>/yardvision-kpi (dibuat otomatis bila belum ada).
 # Butuh secret repo HF_TOKEN (token Hugging Face dengan izin Write).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
