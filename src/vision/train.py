@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         run(cfg, Path(args.data), {"epochs": args.epochs, "imgsz": args.imgsz,
                                    "batch": args.batch, "device": args.device})
     except TrainingError as exc:
-        logger.error("%s", exc)
+        logger.exception("%s", exc)  # full traceback incl. the original ultralytics error
         return 1
     return 0
 
