@@ -1,8 +1,10 @@
 # 📦 YardVision KPI
 
+🌐 **Live demo:** [https://yardvision-kpi-detectiondamagecontainer.streamlit.app/](https://yardvision-kpi-detectiondamagecontainer.streamlit.app/)
+
 **Container Damage Inspection & Maintenance Workload Forecasting** untuk depo/yard kontainer, dibangun end-to-end: dataset open-source → audit kualitas data → YOLOv8n transfer learning → ONNX → inferensi gambar/video di CPU → KPI logistik → forecasting 14 hari → dashboard Streamlit → Docker.
 
-> **Status hasil (2026-11-28):** YOLOv8n sudah dilatih pada dataset Roboflow riil di Colab T4 (mAP50 **0.516** pada split validasi). File model (`.onnx`) tidak di-commit; jalankan notebook Colab untuk membuatnya. Angka forecasting & KPI di bawah diberi label sumbernya (riil vs sintetis).
+> **Status hasil (2026-11-28):** YOLOv8n sudah dilatih pada dataset Roboflow riil di Colab T4 (mAP50 **0.516** pada split validasi). File model (`models/yardvision_yolov8n.onnx`) dan hasil forecast riil ikut di-commit dan dipakai oleh live demo. Angka forecasting & KPI di bawah diberi label sumbernya (riil vs sintetis).
 
 ---
 
@@ -112,6 +114,8 @@ bisa jalan tanpa file lokal. Dependensi ringan dibaca dari `app/requirements.txt
 2. **Create app** → *Deploy a public app from GitHub* → repo `IkfanPutraMaesruDwiPradana/yardvision-kpi`,
    branch `main`, main file `app/dashboard.py`.
 3. **Advanced settings** → Python **3.11** → **Deploy**. Push berikutnya ke `main` otomatis ter-update.
+
+Live: https://yardvision-kpi-detectiondamagecontainer.streamlit.app/
 
 Alternatif: workflow manual `.github/workflows/deploy-hf-space.yml` menyinkronkan repo ke Hugging Face
 Docker Space (butuh secret `HF_TOKEN`; Docker Space di CPU gratis kini butuh akun HF PRO).
