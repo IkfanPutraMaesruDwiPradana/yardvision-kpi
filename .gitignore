@@ -23,9 +23,17 @@ data/*
 *.joblib
 models/*
 !models/.gitkeep
+# Model riil ikut di-commit agar bisa di-deploy (12 MB)
+!models/yardvision_yolov8n.onnx
 
-# --- Output run ---
-outputs/
+# --- Output run (kecuali hasil forecast riil yang dibaca dashboard) ---
+outputs/*
+!outputs/forecast/
+outputs/forecast/*
+!outputs/forecast/forecast_14d*.csv
+!outputs/forecast/history*.csv
+!outputs/forecast/forecast_summary*.json
+!outputs/forecast/model_comparison*.csv
 reports/
 runs/
 mlruns/

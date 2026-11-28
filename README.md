@@ -104,6 +104,17 @@ docker compose up dashboard                         # http://localhost:8501
 docker compose --profile tools run --rm sample-check   # image lengkap (torch), opsional
 ```
 
+### Deploy publik — Hugging Face Spaces (otomatis dari GitHub)
+Workflow `.github/workflows/deploy-hf-space.yml` menyinkronkan repo ini ke Space Docker
+`https://huggingface.co/spaces/<user-hf>/yardvision-kpi` setiap ada push ke `main` (Space dibuat otomatis).
+Image Space = `Dockerfile` yang sama (tanpa torch), berisi `models/yardvision_yolov8n.onnx` dan
+`outputs/forecast/` (forecast riil Tanjung Priok) yang ikut di-commit.
+
+1. Token: huggingface.co → Settings → Access Tokens → Create new token → tipe **Write**.
+2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret: `HF_TOKEN`.
+3. Push model + forecast sekali (dari mesin yang punya file-nya):
+   `git add models/yardvision_yolov8n.onnx outputs/forecast && git commit -m "Add model and forecast" && git push`.
+
 ## 6. Definisi KPI (`src/kpi/engine.py`)
 
 | KPI | Rumus |

@@ -1,0 +1,40 @@
+name: Deploy dashboard ke Hugging Face Spaces
+
+# Setiap push ke main men-sinkronkan repo ini ke Space Docker
+# https://huggingface.co/spaces/<user-hf>/yardvision-kpi (dibuat otomatis bila belum ada).
+# Butuh secret repo HF_TOKEN (token Hugging Face dengan izin Write).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek artefak wajib
+        run: |
+          test -f models/yardvision_yolov8n.onnx || {
+            echo "::error::models/yardvision_yolov8n.onnx belum ada di repo. Push dulu dari laptop: git add models/yardvision_yolov8n.onnx outputs/forecast && git commit -m 'Add model' && git push"; exit 1; }
+          ls -la models outputs/forecast || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Upload ke Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_NAME: ${{ vars.HF_SPACE_NAME || 'yardvision-kpi' }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Secret HF_TOKEN belum diisi (repo Settings > Secrets and variables > Actions)."; exit 1
+          fi
+          pip install --quiet "huggingface_hub==0.26.5"
+          python .github/scripts/deploy_space.py
