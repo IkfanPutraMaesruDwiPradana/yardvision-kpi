@@ -66,8 +66,12 @@ def train_yolo(cfg: dict[str, Any], data_yaml: Path, params: dict[str, Any]) -> 
         from ultralytics import YOLO
     except ImportError as exc:  # pragma: no cover
         raise TrainingError("ultralytics is not installed") from exc
-    if not Path(data_yaml).is_file():
-        raise TrainingError(f"data.yaml not found: {data_yaml}")
+    from src.data.prepare_dataset import DatasetPrepError, prepare_data_yaml
+
+    try:
+        data_yaml = prepare_data_yaml(Path(data_yaml), seed=int(cfg.get("project", {}).get("seed", 42)))
+    except DatasetPrepError as exc:
+        raise TrainingError(str(exc)) from exc
     _sync_ultralytics_mlflow(cfg)
     tcfg = {**cfg["vision"]["train"], **{k: v for k, v in params.items() if v is not None}}
     project_dir = resolve_path(tcfg.get("project_dir", "runs/train"))
@@ -153,6 +157,7 @@ def run(cfg: dict[str, Any], data_yaml: Path, params: dict[str, Any], onnx_out: 
     """Train, validate, export. Returns a summary dict (also written as JSON)."""
     mlflow = _maybe_mlflow(cfg)
     best = train_yolo(cfg, data_yaml, params)
+    data_yaml = Path(data_yaml).resolve().with_name("data_resolved.yaml")
     imgsz = int(params.get("imgsz") or cfg["vision"]["train"]["imgsz"])
     device = str(params.get("device") or cfg["vision"]["train"]["device"])
     metrics = validate_yolo(best, data_yaml, imgsz, device)

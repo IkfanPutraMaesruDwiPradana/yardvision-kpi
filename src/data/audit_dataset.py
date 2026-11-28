@@ -197,6 +197,7 @@ def audit_dataset(data_yaml: Path, cfg: dict[str, Any]) -> dict[str, Any]:
         "imbalance_ratio": round(ratio, 3) if ratio else None,
         "imbalance_warning": bool(ratio and ratio > float(acfg.get("imbalance_warn_ratio", 5.0))),
         "classes_without_samples": missing_classes,
+        "missing_splits": [s.split for s in splits if s.n_images == 0],
         "blocking_issue_count": int(issues),
         "passed": issues == 0 and not missing_classes,
     }

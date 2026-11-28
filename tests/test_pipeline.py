@@ -5,6 +5,7 @@ All test data is SYNTHETIC and generated on the fly.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -267,3 +268,38 @@ def test_kaggle_loader_and_forecast_stage(cfg: dict[str, Any], tmp_path: Path) -
     assert run_stages(cfg, ["forecast"], None, "kaggle", None) == 0
     summary = json.loads((tmp_path / "outputs" / "forecast" / "forecast_summary.json").read_text())
     assert summary["target"] == "portcalls_container" and summary["horizon"] == 14
+
+
+# ----------------------------------------------------------------- dataset preparation (Roboflow layouts)
+def _roboflow_layout(root: Path, splits: tuple[str, ...]) -> Path:
+    src = root / "_src"
+    make_synthetic_yolo_dataset(src, NAMES, n_train=20, n_val=6, seed=3)
+    ds = root / "ds"
+    for split in splits:
+        shutil.copytree(src / ("valid" if split != "train" else "train"), ds / split)
+    lines = ["train: ../train/images", "val: ../valid/images", "test: ../test/images", "nc: 5", f"names: {NAMES}"]
+    (ds / "data.yaml").write_text("\n".join(lines), encoding="utf-8")
+    return ds / "data.yaml"
+
+
+@pytest.mark.parametrize("splits,expected_val", [
+    (("train", "valid", "test"), "valid"),
+    (("train", "test"), "test"),
+    (("train",), "valid_auto"),
+])
+def test_prepare_data_yaml_handles_roboflow_layouts(tmp_path: Path, splits: tuple[str, ...], expected_val: str) -> None:
+    import yaml
+
+    from src.data.prepare_dataset import prepare_data_yaml
+
+    data_yaml = _roboflow_layout(tmp_path, splits)
+    out = prepare_data_yaml(data_yaml)
+    meta = yaml.safe_load(out.read_text())
+    assert Path(meta["train"]).is_dir() and Path(meta["val"]).is_dir()
+    assert Path(meta["val"]).parent.name == expected_val
+    if expected_val == "valid_auto":
+        n_train = len(list(Path(meta["train"]).glob("*.jpg")))
+        n_val = len(list(Path(meta["val"]).glob("*.jpg")))
+        assert n_train + n_val == 20 and n_val == 3  # 15% moved, no overlap
+        assert prepare_data_yaml(data_yaml) == out  # idempotent: re-uses valid_auto
+        assert len(list(Path(meta["train"]).glob("*.jpg"))) == n_train
