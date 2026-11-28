@@ -1,18 +1,15 @@
-# Paket untuk training di Google Colab (GPU T4, Python 3.10-3.12).
-# torch 2.5.1 sengaja dipin: versi torch yang jauh lebih baru gagal export ONNX
-# dengan ultralytics 8.3.40 (butuh onnxscript). Wheel PyPI Linux = build CUDA 12.4.
-torch==2.5.1
-torchvision==0.20.1
-ultralytics==8.3.40
-roboflow==1.1.50
-onnx==1.17.0
-onnxslim==0.1.43
-onnxruntime==1.20.1
-opencv-python==4.10.0.84
-opencv-python-headless==4.10.0.84
-numpy==1.26.4
-pandas==2.2.3
-pyarrow==18.1.0
-lightgbm==4.5.0
-pyyaml==6.0.2
-python-dotenv==1.0.1
+# Paket untuk training di Google Colab (runtime default, GPU T4).
+# torch/torchvision, numpy, pandas TIDAK dipasang ulang: pakai versi bawaan Colab (build CUDA).
+# Kombinasi di bawah teruji (2026-11-28) di Python 3.13 + torch 2.15: train -> export ONNX
+# (opset 12, IR 7) -> file ONNX terbaca onnxruntime 1.20.1 di laptop (requirements.txt).
+ultralytics==8.4.220
+roboflow==1.7.4
+onnx==1.23.2
+onnxscript==0.7.2
+onnxslim==0.1.99
+onnxruntime==1.32.0
+lightgbm
+joblib
+pyarrow
+pyyaml
+python-dotenv

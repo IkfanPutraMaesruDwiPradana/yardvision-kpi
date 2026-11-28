@@ -120,15 +120,21 @@ def validate_yolo(weights: Path, data_yaml: Path, imgsz: int, device: str) -> di
         return {}
 
 
-def export_onnx(cfg: dict[str, Any], weights: Path, out_path: Path | None = None) -> Path:
-    """Export YOLO weights to ONNX and copy the file to ``paths.onnx_model``."""
+def export_onnx(cfg: dict[str, Any], weights: Path, out_path: Path | None = None,
+                imgsz: int | None = None) -> Path:
+    """Export YOLO weights to ONNX and copy the file to ``paths.onnx_model``.
+
+    ``imgsz`` defaults to ``vision.export.imgsz`` (or the training size when that is null),
+    so the ONNX input matches the resolution the model was trained on.
+    """
     from ultralytics import YOLO
 
     ecfg = cfg["vision"]["export"]
+    size = int(imgsz or ecfg.get("imgsz") or cfg["vision"]["train"].get("imgsz", 640))
     try:
         exported = YOLO(str(weights)).export(
             format="onnx",
-            imgsz=int(ecfg.get("imgsz", 640)),
+            imgsz=size,
             opset=int(ecfg.get("opset", 12)),
             simplify=bool(ecfg.get("simplify", True)),
             dynamic=bool(ecfg.get("dynamic", False)),
@@ -150,7 +156,7 @@ def run(cfg: dict[str, Any], data_yaml: Path, params: dict[str, Any], onnx_out: 
     imgsz = int(params.get("imgsz") or cfg["vision"]["train"]["imgsz"])
     device = str(params.get("device") or cfg["vision"]["train"]["device"])
     metrics = validate_yolo(best, data_yaml, imgsz, device)
-    onnx_path = export_onnx(cfg, best, onnx_out)
+    onnx_path = export_onnx(cfg, best, onnx_out, imgsz=imgsz)
     summary = {"weights": str(best), "onnx": str(onnx_path), "data_yaml": str(data_yaml),
                "val_metrics": metrics, "params": params}
     out = metrics_out or resolve_path(cfg["paths"]["reports_dir"]) / "train_metrics.json"

@@ -77,7 +77,7 @@ vision:
     device: cpu
     workers: 0
   export:
-    imgsz: 640
+    imgsz: null           # null = sama dengan ukuran training (disarankan)
     opset: 12
     simplify: true
     dynamic: false

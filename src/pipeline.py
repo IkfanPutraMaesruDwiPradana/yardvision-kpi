@@ -63,7 +63,7 @@ def sample_check(cfg: dict[str, Any], skip_vision: bool = False) -> dict[str, An
         from src.vision.train import run as train_run
 
         st = cfg["vision"]["sample_train"]
-        cfg_v = {**cfg, "vision": {**cfg["vision"], "export": {**cfg["vision"]["export"], "imgsz": st["imgsz"]},
+        cfg_v = {**cfg, "vision": {**cfg["vision"],
                                    "train": {**cfg["vision"]["train"], "project_dir": "runs/sample_check",
                                              "run_name": "synthetic_yolov8n", "plots": False}}}
         onnx_path = resolve_path(cfg["paths"]["models_dir"]) / "sample_check_synthetic.onnx"
