@@ -1,0 +1,31 @@
+{
+  "target": "portcalls_container",
+  "n_days": 2127,
+  "start": "2019-01-01",
+  "end": "2024-10-27",
+  "n_folds": 4,
+  "horizon": 14,
+  "best_model": "lightgbm",
+  "ci_level": 0.8,
+  "comparison": [
+    {
+      "model": "lightgbm",
+      "MAE": 1.9415,
+      "RMSE": 2.3678,
+      "MAPE": 18.1141
+    },
+    {
+      "model": "moving_average",
+      "MAE": 2.1454,
+      "RMSE": 2.6071,
+      "MAPE": 19.6118
+    },
+    {
+      "model": "seasonal_naive",
+      "MAE": 2.6964,
+      "RMSE": 3.4237,
+      "MAPE": 24.7699
+    }
+  ],
+  "tag": ""
+}
