@@ -1,0 +1,18 @@
+# Paket untuk training di Google Colab (GPU T4, Python 3.10-3.12).
+# torch 2.5.1 sengaja dipin: versi torch yang jauh lebih baru gagal export ONNX
+# dengan ultralytics 8.3.40 (butuh onnxscript). Wheel PyPI Linux = build CUDA 12.4.
+torch==2.5.1
+torchvision==0.20.1
+ultralytics==8.3.40
+roboflow==1.1.50
+onnx==1.17.0
+onnxslim==0.1.43
+onnxruntime==1.20.1
+opencv-python==4.10.0.84
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==18.1.0
+lightgbm==4.5.0
+pyyaml==6.0.2
+python-dotenv==1.0.1
