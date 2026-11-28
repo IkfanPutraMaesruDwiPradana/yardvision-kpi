@@ -1,216 +1,242 @@
-# 📦 YardVision KPI
+# YardVision KPI
 
-🌐 **Live demo:** [https://yardvision-kpi-detectiondamagecontainer.streamlit.app/](https://yardvision-kpi-detectiondamagecontainer.streamlit.app/)
+**Inspeksi kerusakan kontainer berbasis computer vision, KPI logistik, dan forecasting beban kerja untuk depo/yard kontainer.**
 
-**Container Damage Inspection & Maintenance Workload Forecasting** untuk depo/yard kontainer, dibangun end-to-end: dataset open-source → audit kualitas data → YOLOv8n transfer learning → ONNX → inferensi gambar/video di CPU → KPI logistik → forecasting 14 hari → dashboard Streamlit → Docker.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://yardvision-kpi-detectiondamagecontainer.streamlit.app/)
+![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)
+![YOLOv8](https://img.shields.io/badge/YOLOv8n-ONNX%20Runtime-111F68)
+![LightGBM](https://img.shields.io/badge/Forecasting-LightGBM-9ACD32)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 
-> **Status hasil (2026-11-28):** YOLOv8n sudah dilatih pada dataset Roboflow riil di Colab T4 (mAP50 **0.516** pada split validasi). File model (`models/yardvision_yolov8n.onnx`) dan hasil forecast riil ikut di-commit dan dipakai oleh live demo. Angka forecasting & KPI di bawah diberi label sumbernya (riil vs sintetis).
+🔗 **Live demo:** https://yardvision-kpi-detectiondamagecontainer.streamlit.app/
+
+![Dashboard forecast Tanjung Priok](docs/img/dashboard_forecast_tanjung_priok.png)
 
 ---
 
-## 1. Executive Summary
+## Daftar Isi
+1. [Latar Belakang](#1-latar-belakang)
+2. [Fitur Utama](#2-fitur-utama)
+3. [Arsitektur](#3-arsitektur)
+4. [Hasil](#4-hasil)
+5. [Menjalankan Proyek](#5-menjalankan-proyek)
+6. [Definisi KPI](#6-definisi-kpi)
+7. [Metodologi Forecasting](#7-metodologi-forecasting)
+8. [Struktur Repository](#8-struktur-repository)
+9. [Pengujian](#9-pengujian)
+10. [Keterbatasan](#10-keterbatasan)
+11. [Roadmap](#11-roadmap)
+12. [Sumber Data & Lisensi](#12-sumber-data--lisensi)
+
+---
+
+## 1. Latar Belakang
+
+Inspeksi kontainer di depo umumnya masih manual: surveyor memeriksa setiap unit, mencatat kerusakan, lalu bengkel menjadwalkan perbaikan tanpa gambaran beban kerja ke depan. Proyek ini membangun pipeline end-to-end yang menjawab empat pertanyaan operasional:
 
 | Pertanyaan bisnis | Jawaban sistem |
 |---|---|
 | Berapa persen kontainer yang rusak? | `damage_rate_pct` dari deteksi YOLOv8 per foto/frame |
-| Seberapa berat kerusakannya? | `severity_index` berbobot per kelas (High/Medium/Low, bobot di config) |
-| Berapa biaya & waktu perbaikan? | `estimated_repair_cost_usd`, `estimated_downtime_hours` (tarif = asumsi yang Anda atur) |
-| Berapa beban kerja bengkel 14 hari ke depan? | LightGBM vs SeasonalNaive / MovingAverage, walk-forward CV, interval kepercayaan empiris |
+| Seberapa berat kerusakannya? | `severity_index` berbobot per kelas kerusakan |
+| Berapa biaya dan waktu perbaikannya? | `estimated_repair_cost_usd`, `estimated_downtime_hours` |
+| Berapa volume kerja 14 hari ke depan? | Forecast LightGBM vs baseline, divalidasi walk-forward |
 
-Target lingkungan: training di **Colab T4**, semua sisanya (inferensi ONNX, KPI, forecasting, dashboard) di **Windows 16 GB RAM, CPU saja**.
+Training dilakukan di GPU (Google Colab T4). Inferensi, KPI, forecasting, dan dashboard berjalan **sepenuhnya di CPU** (laptop 16 GB RAM) melalui ONNX Runtime.
 
-## 2. Arsitektur
+## 2. Fitur Utama
+
+- **Deteksi 5 jenis kerusakan** (deframe, hole, major dent, minor dent, rust) dengan YOLOv8n hasil transfer learning, diekspor ke ONNX.
+- **Audit kualitas dataset** sebelum training: gambar korup, label hilang/yatim, kelas tidak valid, box di luar batas/terlalu kecil/duplikat, ketidakseimbangan kelas, dan kebocoran duplikat antar split.
+- **Inferensi gambar & video** di CPU dengan decoder ONNX sendiri (letterbox + class-aware NMS), tanpa dependensi PyTorch saat produksi.
+- **KPI engine** yang dapat dikonfigurasi: bobot severity, tarif biaya, jam perbaikan, dan jumlah tim bengkel diatur di `configs/config.yaml`.
+- **Forecasting 14 hari** dengan LightGBM rekursif, dibandingkan dengan Seasonal Naive dan Moving Average memakai walk-forward cross-validation serta interval kepercayaan empiris.
+- **Dashboard Streamlit**: unggah foto/video, atur confidence & IoU, lihat anotasi, kartu KPI, tabel per unit, grafik forecast, dan ekspor CSV.
+- **Siap produksi ringan**: Docker image tanpa PyTorch, `docker-compose`, runner PowerShell & Makefile, logging terstruktur, dan 21 unit test.
+
+## 3. Arsitektur
 
 ```mermaid
 flowchart LR
-    A[Roboflow Universe<br/>Container Damage<br/>YOLOv8 format] -->|download_opensource.py| B[Data Quality Audit<br/>audit_dataset.py]
+    A[Roboflow Universe<br/>Container Damage] -->|download_opensource.py| B[Data Quality Audit<br/>audit_dataset.py]
     B --> C[YOLOv8n Transfer Learning<br/>train.py · Colab T4]
-    C --> D[ONNX Export]
-    D --> E[ONNX Runtime CPU Inference<br/>infer.py · image & video]
+    C --> D[Export ONNX]
+    D --> E[ONNX Runtime CPU<br/>infer.py · gambar & video]
     E --> F[(detection_logs.parquet)]
     F --> G[KPI Engine<br/>engine.py]
     G --> H[(daily_workload.csv)]
-    K[Kaggle daily port activity<br/>kagglehub] -.->|opsional| H
-    H --> I[Forecasting<br/>features.py · forecaster.py<br/>LightGBM vs baselines]
+    K[Kaggle Daily Port Activity<br/>Tanjung Priok] --> I
+    H --> I[Forecasting<br/>LightGBM vs baseline]
     G --> J[Streamlit Dashboard]
     I --> J
-    J --> L[Docker / docker-compose]
+    J --> L[Docker · Streamlit Cloud]
 ```
 
-## 3. Struktur Repo
+**Tech stack:** Python · Ultralytics YOLOv8 · ONNX / ONNX Runtime · OpenCV · pandas · LightGBM · scikit-learn · Streamlit · Plotly · Docker · pytest · MLflow (opsional)
 
+## 4. Hasil
+
+Semua angka di bawah berasal dari run nyata pada data open-source, kecuali yang diberi label lain.
+
+### 4.1 Deteksi kerusakan: YOLOv8n
+
+Dataset Roboflow *Container Damage Detection 6 (Balanced classes)*, 60 epoch (early stopping patience 15), imgsz 640, Colab T4. Metrik pada split validasi.
+
+| mAP50 | mAP50-95 | Precision | Recall |
+|:---:|:---:|:---:|:---:|
+| **0.516** | **0.265** | **0.709** | **0.537** |
+
+**Interpretasi**
+- Precision lebih tinggi daripada recall: model lebih sering *melewatkan* kerusakan daripada memberi alarm palsu. Konsekuensinya, estimasi biaya dan downtime cenderung **under-estimate**.
+- Untuk baseline YOLOv8n (model terkecil) pada dataset komunitas, hasil ini layak sebagai alat bantu surveyor, tetapi belum untuk keputusan perbaikan otomatis tanpa verifikasi manusia.
+
+### 4.2 KPI pada 30 gambar validasi
+
+| Unit | Unit rusak | Deteksi | Damage rate | Severity index | Est. biaya (USD) | Est. downtime (jam) |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 30 | 25 | 43 | 83.33% | 2.867 | 10,290 | 77.0 |
+
+Distribusi deteksi: RUST 17, DEFRAME 16, MAJOR DENT 6, MINOR DENT 3, HOLE 1. Damage rate yang tinggi mencerminkan komposisi dataset (mayoritas foto memang kontainer rusak), bukan kondisi yard sebenarnya. Tarif biaya dan jam perbaikan adalah parameter asumsi di config.
+
+### 4.3 Forecasting: kunjungan kapal kontainer Tanjung Priok
+
+Target `portcalls_container` untuk pelabuhan Tanjung Priok (`port514`), data harian 2019-01-01 s.d. 2024-10-27. Walk-forward expanding window 4 fold × 14 hari.
+
+| Model | MAE | RMSE | MAPE (%) |
+|---|:---:|:---:|:---:|
+| **LightGBM** | **1.942** | **2.368** | **18.11** |
+| Moving Average (7) | 2.145 | 2.607 | 19.61 |
+| Seasonal Naive (7) | 2.696 | 3.424 | 24.77 |
+
+**Interpretasi**
+- LightGBM unggul di ketiga metrik, dengan MAE sekitar 9.5% lebih rendah dari Moving Average.
+- Selisihnya kecil dan diukur pada 56 hari, jadi keunggulan ini belum tentu signifikan secara statistik.
+- Seasonal Naive paling lemah, yang menandakan pola mingguan pada data ini tidak kuat.
+- Error harian sekitar ±2 kapal pada level rata-rata sekitar 11 kapal per hari. Forecast hari pertama (2024-10-28): 10.57 kapal, interval 80% 9.91 sampai 14.30.
+
+### 4.4 Contoh inferensi
+
+Satu foto kontainer rusak di luar dataset menghasilkan 2× `HOLE` (confidence 0.95 dan 0.87) dan 2× `MAJOR DENT` (0.77 dan 0.76). Severity score 10, estimasi biaya USD 1,260, dan estimasi 17.5 jam kerja. Ini contoh kualitatif, bukan metrik evaluasi.
+
+## 5. Menjalankan Proyek
+
+### 5.1 Coba langsung
+Buka **[live demo](https://yardvision-kpi-detectiondamagecontainer.streamlit.app/)**, unggah foto atau video kontainer di tab *Deteksi & KPI*, lalu buka tab *Forecast Workload*.
+
+### 5.2 Lokal: dashboard saja (tanpa PyTorch)
+```bash
+git clone https://github.com/IkfanPutraMaesruDwiPradana/yardvision-kpi.git
+cd yardvision-kpi
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-app.txt
+streamlit run app/dashboard.py                      # http://localhost:8501
 ```
-yardvision-kpi/
-├── configs/config.yaml            # path, kelas, parameter CV, tarif KPI [ASUMSI], hyperparameter forecasting
-├── .env.example                   # ROBOFLOW_API_KEY, KAGGLE_USERNAME, KAGGLE_KEY
-├── requirements.txt               # versi terkunci, teruji resolve di Python 3.10 & 3.11
-├── Dockerfile · docker-compose.yml · .dockerignore
-├── Makefile · run_pipeline.ps1    # 1-klik (Linux/WSL · Windows PowerShell)
-├── notebooks/01_train_yolov8_colab.ipynb
-├── src/
-│   ├── pipeline.py                # orkestrator + mode --sample-check
-│   ├── utils/{config,logger}.py
-│   ├── data/{download_opensource,audit_dataset,timeseries,synthetic}.py
-│   ├── vision/{train,infer}.py
-│   ├── kpi/engine.py
-│   └── forecasting/{features,forecaster}.py
-├── app/dashboard.py
-└── tests/test_pipeline.py         # 16 test: config, audit, KPI, features, forecaster, decoder ONNX
+
+### 5.3 Docker
+```bash
+docker compose up --build dashboard                 # http://localhost:8501
 ```
 
-## 4. Setup Dataset Open-Source
+### 5.4 Pipeline lengkap
+```bash
+pip install -r requirements.txt
+cp .env.example .env              # isi ROBOFLOW_API_KEY, KAGGLE_USERNAME, KAGGLE_KEY
 
-### 4.1 Vision — Roboflow Universe
-- Proyek: [`project-gvpak/container-damage-detection-6-balanced-classes`](https://universe.roboflow.com/project-gvpak/container-damage-detection-6-balanced-classes), lisensi **CC BY 4.0**.
-- Kelas (sesuai halaman publik): `DAMAGE - DEFRAME`, `DAMAGE - HOLE`, `DAMAGE - MAJOR DENT`, `DAMAGE - MINOR DENT`, `DAMAGE - RUST`.
-- **Perlu konfirmasi Anda:** nomor versi dan jumlah gambar tidak tampil di halaman publik. `version: null` membuat downloader memakai versi terbaru dari API. Setelah download, cek `reports/audit_report.md` → `class_names_match_config` harus `True`.
-- Pemetaan severity (bisa diubah di `kpi.class_severity`): DEFRAME & HOLE = **High**, MAJOR/MINOR DENT = **Medium**, RUST = **Low**. Kunci generik `hole/crack/dent/rust/scratch` juga tersedia agar dataset lain tetap terpetakan.
-- Alternatif yang juga terverifikasi ada: [`querre/container-damage-clkku`](https://universe.roboflow.com/querre/container-damage-clkku) (22 kelas, 64 gambar, CC BY 4.0) — terlalu kecil untuk model utama.
+python -m src.data.download_opensource --vision --timeseries
+python -m src.data.audit_dataset --data data/raw/container_damage/data.yaml
+python -m src.pipeline --stages infer,kpi --source <folder_foto_atau_video>
+python -m src.forecasting.forecaster --source kaggle
+```
 
-### 4.2 Time series — Kaggle (opsional)
-- Dataset: [`arunvithyasegar/daily-port-activity-data-and-trade-estimates`](https://www.kaggle.com/datasets/arunvithyasegar/daily-port-activity-data-and-trade-estimates) ("Global Daily Port Activity and Trade Estimates").
-- Struktur (dicek dari output `--inspect`, 2026-11-28): 1 file `Daily_Port_Activity_Data_and_Trade_Estimates.csv`, 3.486.153 baris, 2019-01-01 s.d. 2024-10-27, satu baris per pelabuhan per hari (`date`, `portid`, `portname`, `portcalls_*`, `import_*`, `export_*`).
-- Konfigurasi default: target `portcalls_container` (kunjungan kapal kontainer per hari), filter `portid: port514` (Tanjung Priok). Loader hanya membaca kolom yang diperlukan per chunk (uji 3,5 juta baris: ±6 detik, ±355 MB RAM).
-- Series ini adalah **proksi volume kedatangan kontainer**, bukan jam perawatan; beban kerja bengkel riil berasal dari `daily_workload.csv` hasil KPI engine setelah sistem dipakai harian.
+Training model dilakukan lewat [`notebooks/01_train_yolov8_colab.ipynb`](notebooks/01_train_yolov8_colab.ipynb) (Run all di Colab GPU). Notebook menghasilkan `yardvision_yolov8n.onnx` untuk ditaruh di `models/`.
 
-## 5. Quickstart
-
-### Windows (PowerShell, Python 3.10/3.11)
+Di Windows tersedia runner satu perintah:
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\run_pipeline.ps1                 # buat .venv, install, sample-check, pytest, buka dashboard
-.\run_pipeline.ps1 -Task sample-check
-.\run_pipeline.ps1 -Task infer -Source D:\foto_inspeksi
-.\run_pipeline.ps1 -Task kpi
+.\run_pipeline.ps1                         # setup, sample check, test, dashboard
 .\run_pipeline.ps1 -Task forecast -ForecastSource kaggle
 ```
 
-### Linux / macOS / WSL
-```bash
-python -m venv .venv && source .venv/bin/activate
-make install sample-check test
-make dashboard            # http://localhost:8501
-```
+Untuk verifikasi cepat tanpa dataset, `python -m src.pipeline --sample-check` menjalankan seluruh pipeline pada data sintetis kecil (sekitar 10 detik di CPU). Hasilnya diberi label *synthetic* dan tidak dipakai sebagai metrik.
 
-### Alur data riil
-1. `make download` (butuh `.env`) → `make audit`.
-2. Latih di Colab: `notebooks/01_train_yolov8_colab.ipynb` → unduh `yardvision_yolov8n.onnx` → taruh di `models/`.
-3. `python -m src.pipeline --stages infer,kpi,forecast --source <folder foto/video>`
-   (forecast dari deteksi butuh ≥ `min_train_days + horizon` = 74 hari data; sebelum itu pakai `--forecast-source kaggle`).
-4. `streamlit run app/dashboard.py`.
-
-### Docker
-```bash
-docker compose build
-docker compose up dashboard                         # http://localhost:8501
-docker compose --profile tools run --rm sample-check   # image lengkap (torch), opsional
-```
-
-### Deploy publik — Streamlit Community Cloud (gratis, langsung dari GitHub)
-Model riil `models/yardvision_yolov8n.onnx` dan forecast `outputs/forecast/` ikut di-commit, jadi app
-bisa jalan tanpa file lokal. Dependensi ringan dibaca dari `app/requirements.txt` (tanpa torch).
-
-1. https://share.streamlit.io → **Continue with GitHub**.
-2. **Create app** → *Deploy a public app from GitHub* → repo `IkfanPutraMaesruDwiPradana/yardvision-kpi`,
-   branch `main`, main file `app/dashboard.py`.
-3. **Advanced settings** → Python **3.11** → **Deploy**. Push berikutnya ke `main` otomatis ter-update.
-
-Live: https://yardvision-kpi-detectiondamagecontainer.streamlit.app/
-
-Alternatif: workflow manual `.github/workflows/deploy-hf-space.yml` menyinkronkan repo ke Hugging Face
-Docker Space (butuh secret `HF_TOKEN`; Docker Space di CPU gratis kini butuh akun HF PRO).
-
-## 6. Definisi KPI (`src/kpi/engine.py`)
+## 6. Definisi KPI
 
 | KPI | Rumus |
 |---|---|
-| `damage_rate_pct` | unit (foto/frame) dengan ≥1 deteksi ≥ `min_confidence` ÷ total unit × 100 |
-| `severity_index` | Σ bobot severity semua deteksi ÷ total unit (`severity_index_norm` = 0–100 relatif terhadap 1 temuan High per unit) |
+| `damage_rate_pct` | unit dengan ≥ 1 deteksi (≥ `min_confidence`) ÷ total unit × 100 |
+| `severity_index` | Σ bobot severity seluruh deteksi ÷ total unit |
 | `estimated_repair_cost_usd` | Σ `repair_cost_usd[severity]` per deteksi |
-| `estimated_downtime_hours` | (Σ `repair_hours[severity]` + `inspection_overhead_hours` × unit rusak) ÷ `parallel_crews` |
+| `estimated_downtime_hours` | (Σ `repair_hours[severity]` + overhead inspeksi × unit rusak) ÷ `parallel_crews` |
 
-Semua tarif di `config.yaml` bertanda **[ASUMSI]** — ganti dengan tarif bengkel/depo Anda sebelum dipakai untuk keputusan.
+Pemetaan severity default: DEFRAME dan HOLE = **High**, MAJOR/MINOR DENT = **Medium**, RUST = **Low**. Semua tarif dan bobot dapat diganti di `configs/config.yaml` sesuai tarif bengkel masing-masing.
 
-## 7. Forecasting
-- Fitur: lag (1, 2, 3, 7, 14), rolling mean/std/min/max (7, 14) dengan `shift(1)` (tanpa kebocoran), EWM, kalender.
-- Validasi: **walk-forward expanding window**, 4 fold × 14 hari; model dibandingkan dengan MAE, RMSE, MAPE (MAPE mengabaikan aktual = 0).
-- Forecast akhir 14 hari memakai model dengan MAE terendah; interval kepercayaan 80% dari kuantil residual walk-forward per langkah horizon.
-- Artefak: `models/lgbm_forecaster*.joblib`, `outputs/forecast/{model_comparison,cv_fold_metrics,forecast_14d}*.csv`.
+## 7. Metodologi Forecasting
 
-## 📊 Metrics
+- **Fitur:** lag (1, 2, 3, 7, 14), rolling mean/std/min/max (7 dan 14 hari) dengan `shift(1)` agar tidak ada kebocoran informasi, EWM, dan fitur kalender.
+- **Model:** LightGBM rekursif multi-step, dibandingkan dengan Seasonal Naive (7) dan Moving Average (7).
+- **Validasi:** walk-forward expanding window, 4 fold × 14 hari, metrik MAE, RMSE, dan MAPE.
+- **Ketidakpastian:** interval kepercayaan 80% dari kuantil residual walk-forward per langkah horizon.
+- **Seleksi:** model dengan MAE terendah dipakai untuk forecast 14 hari ke depan.
 
-### A. Deteksi kerusakan — YOLOv8n, dataset Roboflow riil (Colab T4)
+## 8. Struktur Repository
 
-Run 2026-11-28: ultralytics 8.4.220, torch 2.14.1+cu130, 60 epoch (early-stopping patience 15), imgsz 640, export ONNX opset 12. Angka dari `reports/train_metrics.json` (split validasi).
+```
+yardvision-kpi/
+├── app/
+│   ├── dashboard.py               # Streamlit dashboard
+│   └── requirements.txt           # dependensi deploy (tanpa PyTorch)
+├── configs/config.yaml            # path, kelas, severity, tarif, parameter forecasting
+├── models/yardvision_yolov8n.onnx # model terlatih
+├── outputs/forecast/              # hasil forecast Tanjung Priok
+├── notebooks/01_train_yolov8_colab.ipynb
+├── src/
+│   ├── pipeline.py                # orkestrator stage
+│   ├── data/                      # download, audit, persiapan split, time series
+│   ├── vision/                    # training + export ONNX, inferensi
+│   ├── kpi/engine.py              # KPI engine
+│   ├── forecasting/               # feature engineering, model, walk-forward CV
+│   └── utils/                     # config & logging
+├── tests/test_pipeline.py
+├── Dockerfile · docker-compose.yml
+├── Makefile · run_pipeline.ps1
+└── requirements*.txt              # lokal, Colab, dan app
+```
 
-| mAP50 | mAP50-95 | Precision | Recall |
-|---|---|---|---|
-| 0.516 | 0.265 | 0.709 | 0.537 |
+## 9. Pengujian
 
-Cara membaca (jujur):
-- **Precision 0.71 vs recall 0.54**: model cenderung *melewatkan* kerusakan (± 46% instance tidak terdeteksi pada conf 0.25), bukan salah alarm. Akibatnya KPI biaya/downtime cenderung **under-estimate**.
-- mAP50 0.52 layak untuk baseline YOLOv8n pada dataset komunitas kecil, tetapi **belum cukup** untuk keputusan perbaikan otomatis tanpa verifikasi manusia.
-- Split validasi dipakai untuk memilih `best.pt`; belum ada test set independen, jadi angka ini sedikit optimistis. AP per kelas dan cek duplikat train/val dicatat otomatis di `reports/train_metrics.json` mulai run berikutnya (`per_class`, `split_report`).
+```bash
+pytest -q        # 21 test
+```
 
-### B. KPI — 30 gambar validasi riil, model di atas (tarif = **asumsi** config)
+Cakupan test: pemuatan config, audit dataset, perhitungan KPI terhadap hitungan manual, fitur forecasting tanpa look-ahead, baseline dan walk-forward CV, decoder ONNX pada graph buatan, loader data Kaggle, persiapan split dataset, serta deteksi kebocoran duplikat antar split.
 
-| Unit | Rusak | Deteksi | damage_rate_pct | severity_index | estimated_repair_cost_usd | estimated_downtime_hours |
-|---|---|---|---|---|---|---|
-| 30 | 25 | 43 | 83.33 | 2.867 | 10,290 | 77.0 |
+## 10. Keterbatasan
 
-Deteksi per kelas: RUST 17, DEFRAME 16, MAJOR DENT 6, MINOR DENT 3, HOLE 1. Damage rate 83% mencerminkan **komposisi dataset** (mayoritas foto memang kontainer rusak), bukan tingkat kerusakan riil di yard.
+- **Recall model masih rendah (0.54)**, sehingga sebagian kerusakan tidak terdeteksi dan KPI biaya/downtime cenderung lebih kecil dari kondisi sebenarnya.
+- **Belum ada test set independen.** Split validasi juga dipakai untuk memilih bobot terbaik, sehingga metrik sedikit optimistis.
+- **Unit = foto atau frame.** Pada video, satu kontainer bisa terhitung di banyak frame karena belum ada tracking per kontainer.
+- **Tarif biaya dan jam perbaikan adalah asumsi** dan perlu dikalibrasi dengan data bengkel.
+- **Series forecasting adalah proksi** (kunjungan kapal kontainer), bukan jam perawatan riil. Interval kepercayaan dari 4 fold masih kasar.
+- **Dataset komunitas** dapat memiliki label yang tidak konsisten. Laporan audit perlu ditinjau sebelum training ulang.
 
-### C. Forecasting — Kaggle port calls Tanjung Priok (port514), data riil
+## 11. Roadmap
 
-Target `portcalls_container` (kunjungan kapal kontainer per hari), 2019-01-01 s.d. 2024-10-27. Walk-forward expanding window 4 fold × 14 hari (56 hari terakhir), dijalankan 2026-11-28 di Windows.
+- [ ] **Integrasi CCTV / RTSP stream** untuk inspeksi real-time di gate dan stacking area.
+- [ ] **Multi-object tracking** (ByteTrack/BoT-SORT) agar damage rate dihitung per kontainer, bukan per frame.
+- [ ] **OCR nomor kontainer (ISO 6346)** untuk menautkan temuan kerusakan ke riwayat unit.
+- [ ] **Peningkatan model:** YOLOv8s/YOLO11, 100+ epoch, tuning threshold untuk recall, dan test set independen.
+- [ ] **Kalibrasi tarif** biaya dan jam perbaikan dengan data bengkel riil.
+- [ ] **Forecast beban kerja bengkel** dari log deteksi harian setelah histori cukup (≥ 74 hari).
 
-| Model | MAE | RMSE | MAPE (%) |
-|---|---|---|---|
-| **LightGBM** | **1.942** | **2.368** | **18.11** |
-| MovingAverage (7) | 2.145 | 2.607 | 19.61 |
-| SeasonalNaive (7) | 2.696 | 3.424 | 24.77 |
+## 12. Sumber Data & Lisensi
 
-Fakta vs interpretasi:
-- **Fakta:** LightGBM terbaik di ketiga metrik; MAE ±9,5% lebih rendah dari MovingAverage. Forecast hari pertama (2024-10-28): 10,57 kapal, interval 80% 9,91–14,30.
-- **Interpretasi:** keunggulan LightGBM **kecil** dan hanya diukur pada 4 fold (56 hari), jadi belum tentu signifikan. SeasonalNaive paling buruk → pola mingguan di data ini lemah; rata-rata level jangka pendek sudah menjelaskan sebagian besar sinyal. MAPE ±18% berarti error harian ± 2 kapal pada level ±11 kapal/hari.
-- **Batasan:** ini proksi kedatangan kontainer, bukan jam perawatan; interval kepercayaan berasal dari residual 4 fold sehingga masih kasar.
+| Sumber | Keterangan | Lisensi |
+|---|---|---|
+| [Roboflow Universe: project-gvpak / Container Damage Detection 6](https://universe.roboflow.com/project-gvpak/container-damage-detection-6-balanced-classes) | Gambar kontainer, 5 kelas kerusakan | CC BY 4.0 |
+| [Kaggle: Global Daily Port Activity and Trade Estimates](https://www.kaggle.com/datasets/arunvithyasegar/daily-port-activity-data-and-trade-estimates) | Aktivitas pelabuhan harian 2019–2024 | Lihat halaman dataset |
+| [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics) | Framework deteksi objek | AGPL-3.0 |
 
-![Dashboard forecast Tanjung Priok](docs/img/dashboard_forecast_tanjung_priok.png)
+Penggunaan komersial perlu memperhatikan lisensi AGPL-3.0 dari Ultralytics.
 
-### C2. Demo end-to-end di Docker Desktop (Windows)
+---
 
-Satu foto kontainer rusak (bukan bagian dataset) diunggah ke dashboard di container: terdeteksi 2× `HOLE` (conf 0,95; 0,87) dan 2× `MAJOR DENT` (0,77; 0,76) → severity score 10, estimasi biaya $1.260, 17,5 jam kerja (tarif asumsi config: high $450/6 jam, medium $180/2,5 jam, overhead 0,5 jam). Ini **satu contoh kualitatif**, bukan metrik evaluasi.
-
-### D. Sample check — DATA SINTETIS (hanya bukti pipeline jalan)
-
-> ⚠️ Bukan performa riil. `python -m src.pipeline --sample-check`, Linux CPU, Python 3.10 & 3.11, seed 42.
-
-| Model (series sintetis 365 hari, walk-forward 4 × 14 hari) | MAE | RMSE | MAPE (%) |
-|---|---|---|---|
-| LightGBM | 3.162 | 3.774 | 7.64 |
-| SeasonalNaive (7) | 3.547 | 4.305 | 8.30 |
-| MovingAverage (7) | 9.232 | 10.420 | 25.19 |
-
-## 8. Status Verifikasi
-
-| Item | Status |
-|---|---|
-| `pytest` (21 test) | ✅ lulus di Python 3.10 & 3.11 (Linux) |
-| `--sample-check` end-to-end (audit → train → ONNX → infer → KPI → forecast) | ✅ lulus, ±10 detik di CPU |
-| Decoder ONNX vs Ultralytics (`yolov8n.pt` COCO, `bus.jpg`) | ✅ kelas & box sama, confidence sedikit berbeda karena letterbox persegi |
-| Dashboard Streamlit (upload gambar + video, tab forecast) | ✅ dijalankan headless, tanpa exception |
-| Install `requirements.txt` bersih | ✅ Python 3.10 & 3.11 (Linux). Windows belum diuji langsung, semua paket punya wheel Windows |
-| Download Roboflow / Kaggle | ✅ berhasil (Colab & Windows) |
-| `docker build` + jalankan dashboard di container | ✅ image ringan (`requirements-app.txt`, tanpa torch, ±1,4 GB), upload gambar+video diuji tanpa error (Linux); jalan di Docker Desktop Windows dengan `yardvision_yolov8n.onnx` (2026-11-28) |
-| Training YOLOv8 pada dataset riil | ✅ Colab T4, mAP50 0.516 (2026-11-28) |
-
-## 9. Keterbatasan & Catatan Metodologi
-- "Unit" = satu foto atau satu frame video tersampel. Untuk video, satu kontainer bisa muncul di banyak frame; tambahkan tracking/ID kontainer (mis. OCR nomor kontainer) bila perlu damage rate per kontainer.
-- Biaya/jam perbaikan adalah asumsi; validasi dengan data bengkel.
-- Dataset Roboflow komunitas bisa memiliki label tidak konsisten; selalu baca laporan audit sebelum training.
-- Interval kepercayaan empiris dari 4 fold masih kasar; tambah fold seiring bertambahnya histori.
-
-## 10. Sumber Data & Lisensi
-- Roboflow Universe — project-gvpak, *Container Damage Detection 6 (Balanced classes)*, CC BY 4.0.
-- Kaggle — arunvithyasegar, *Global Daily Port Activity and Trade Estimates* (lisensi: cek halaman dataset).
-- Ultralytics YOLOv8 (AGPL-3.0) — perhatikan lisensi bila dipakai komersial.
+**Ikfan Putra Maesru Dwi Pradana** · [GitHub](https://github.com/IkfanPutraMaesruDwiPradana)
