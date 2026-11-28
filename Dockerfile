@@ -1,28 +1,30 @@
-# YardVision KPI - CPU image for inference, KPI, forecasting and dashboard.
+# YardVision KPI - image ringan untuk dashboard (ONNX Runtime, CPU).
+# Default memakai requirements-app.txt (tanpa torch) -> image kecil, build cepat.
+# Image lengkap (training/sample-check): --build-arg REQUIREMENTS=requirements.txt
 FROM python:3.11-slim
+
+ARG REQUIREMENTS=requirements-app.txt
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     YOLO_AUTOINSTALL=false \
-    STREAMLIT_SERVER_HEADLESS=true
+    STREAMLIT_SERVER_HEADLESS=true \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
+RUN useradd --create-home --uid 1000 appuser
 WORKDIR /app
-COPY requirements.txt .
-# CPU-only torch wheels keep the image small (PyPI on Linux defaults to CUDA builds).
-# Build with --build-arg TORCH_INDEX_URL= to fall back to the default PyPI wheels.
-ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
-RUN if [ -n "$TORCH_INDEX_URL" ]; then \
+
+COPY requirements.txt requirements-app.txt ./
+# torch CPU hanya dipasang untuk image lengkap.
+RUN if [ "$REQUIREMENTS" = "requirements.txt" ] && [ -n "$TORCH_INDEX_URL" ]; then \
         pip install --index-url "$TORCH_INDEX_URL" torch==2.5.1 torchvision==0.20.1; \
     fi \
-    && pip install -r requirements.txt
+    && pip install -r "$REQUIREMENTS"
 
-COPY . .
-RUN useradd --create-home appuser && chown -R appuser /app
+COPY --chown=appuser:appuser . .
 USER appuser
 
 EXPOSE 8501

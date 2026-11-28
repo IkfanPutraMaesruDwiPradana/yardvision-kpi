@@ -4,10 +4,12 @@ venv
 .git
 __pycache__
 .pytest_cache
-data/raw
-data/sample_synthetic
+.ruff_cache
+data
 runs
 mlruns
 outputs
+reports
 *.zip
 *.pt
+*.patch

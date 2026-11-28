@@ -101,7 +101,7 @@ make dashboard            # http://localhost:8501
 ```bash
 docker compose build
 docker compose up dashboard                         # http://localhost:8501
-docker compose run --rm sample-check                # profil "tools"
+docker compose --profile tools run --rm sample-check   # image lengkap (torch), opsional
 ```
 
 ## 6. Definisi KPI (`src/kpi/engine.py`)
@@ -168,7 +168,7 @@ Dihasilkan lokal dengan `.\run_pipeline.ps1 -Task forecast -ForecastSource kaggl
 | Dashboard Streamlit (upload gambar + video, tab forecast) | ✅ dijalankan headless, tanpa exception |
 | Install `requirements.txt` bersih | ✅ Python 3.10 & 3.11 (Linux). Windows belum diuji langsung, semua paket punya wheel Windows |
 | Download Roboflow / Kaggle | ✅ berhasil (Colab & Windows) |
-| `docker build` | ⏳ belum terverifikasi (jaringan sandbox memblokir mirror apt Debian) |
+| `docker build` + jalankan dashboard di container | ✅ image ringan (`requirements-app.txt`, tanpa torch, ±1,4 GB), upload gambar+video diuji tanpa error (Linux) |
 | Training YOLOv8 pada dataset riil | ✅ Colab T4, mAP50 0.516 (2026-11-28) |
 
 ## 9. Keterbatasan & Catatan Metodologi

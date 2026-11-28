@@ -4,20 +4,22 @@ services:
     image: yardvision-kpi:latest
     ports:
       - "8501:8501"
-    env_file:
-      - path: .env
-        required: false
     volumes:
-      - ./models:/app/models
-      - ./outputs:/app/outputs
-      - ./data:/app/data
+      - ./models:/app/models:ro
+      - ./outputs:/app/outputs:ro
       - ./configs:/app/configs:ro
     restart: unless-stopped
 
+  # Image lengkap (torch + ultralytics) untuk sample-check: docker compose --profile tools run --rm sample-check
   sample-check:
-    image: yardvision-kpi:latest
+    build:
+      context: .
+      args:
+        REQUIREMENTS: requirements.txt
+    image: yardvision-kpi:full
     profiles: ["tools"]
     command: ["python", "-m", "src.pipeline", "--sample-check"]
+    user: root
     volumes:
       - ./models:/app/models
       - ./outputs:/app/outputs
