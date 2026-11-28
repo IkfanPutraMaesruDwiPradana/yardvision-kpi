@@ -144,9 +144,26 @@ Cara membaca (jujur):
 
 Deteksi per kelas: RUST 17, DEFRAME 16, MAJOR DENT 6, MINOR DENT 3, HOLE 1. Damage rate 83% mencerminkan **komposisi dataset** (mayoritas foto memang kontainer rusak), bukan tingkat kerusakan riil di yard.
 
-### C. Forecasting — Kaggle port calls Tanjung Priok (port514), riil
+### C. Forecasting — Kaggle port calls Tanjung Priok (port514), data riil
 
-Dihasilkan lokal dengan `.\run_pipeline.ps1 -Task forecast -ForecastSource kaggle`; lihat `outputs/forecast/model_comparison.csv` (belum dicantumkan di sini sampai angkanya dilaporkan).
+Target `portcalls_container` (kunjungan kapal kontainer per hari), 2019-01-01 s.d. 2024-10-27. Walk-forward expanding window 4 fold × 14 hari (56 hari terakhir), dijalankan 2026-11-28 di Windows.
+
+| Model | MAE | RMSE | MAPE (%) |
+|---|---|---|---|
+| **LightGBM** | **1.942** | **2.368** | **18.11** |
+| MovingAverage (7) | 2.145 | 2.607 | 19.61 |
+| SeasonalNaive (7) | 2.696 | 3.424 | 24.77 |
+
+Fakta vs interpretasi:
+- **Fakta:** LightGBM terbaik di ketiga metrik; MAE ±9,5% lebih rendah dari MovingAverage. Forecast hari pertama (2024-10-28): 10,57 kapal, interval 80% 9,91–14,30.
+- **Interpretasi:** keunggulan LightGBM **kecil** dan hanya diukur pada 4 fold (56 hari), jadi belum tentu signifikan. SeasonalNaive paling buruk → pola mingguan di data ini lemah; rata-rata level jangka pendek sudah menjelaskan sebagian besar sinyal. MAPE ±18% berarti error harian ± 2 kapal pada level ±11 kapal/hari.
+- **Batasan:** ini proksi kedatangan kontainer, bukan jam perawatan; interval kepercayaan berasal dari residual 4 fold sehingga masih kasar.
+
+![Dashboard forecast Tanjung Priok](docs/img/dashboard_forecast_tanjung_priok.png)
+
+### C2. Demo end-to-end di Docker Desktop (Windows)
+
+Satu foto kontainer rusak (bukan bagian dataset) diunggah ke dashboard di container: terdeteksi 2× `HOLE` (conf 0,95; 0,87) dan 2× `MAJOR DENT` (0,77; 0,76) → severity score 10, estimasi biaya $1.260, 17,5 jam kerja (tarif asumsi config: high $450/6 jam, medium $180/2,5 jam, overhead 0,5 jam). Ini **satu contoh kualitatif**, bukan metrik evaluasi.
 
 ### D. Sample check — DATA SINTETIS (hanya bukti pipeline jalan)
 
